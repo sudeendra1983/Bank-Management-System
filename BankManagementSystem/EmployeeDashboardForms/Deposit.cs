@@ -1,26 +1,48 @@
+using Azure.Storage.Blobs;
 using BankDatabaseAccess.DatabaseOperation;
 using BankDatabaseAccess.EntityModel;
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace BankManagementSystem.EmployeeDashboardForms
 {
     public partial class Deposit : Form
     {
-        private static decimal LastDepositAmount; // stateful coupling (cloud)
-
         public Deposit()
         {
             InitializeComponent();
         }
 
-        private void DepositBtn_Click(object sender, EventArgs e)
+        private async void DepositBtn_Click(object sender, EventArgs e)
         {
-            decimal.TryParse(AmountTextBox.Text, out LastDepositAmount);
+            if (!decimal.TryParse(AmountTextBox.Text, out var amount))
+            {
+                MessageBox.Show("Invalid amount.");
+                return;
+            }
 
-            // Drive letter dependency (container)
-            File.WriteAllText(@"D:\DepositCache\last.txt", LastDepositAmount.ToString());
+            await CacheLastDepositAsync(amount);
+        }
+
+        private async Task CacheLastDepositAsync(decimal amount)
+        {
+            var blobAccountUrl = Environment.GetEnvironmentVariable("BLOB_ACCOUNT_URL");
+            var cacheContainerName = Environment.GetEnvironmentVariable("CACHE_CONTAINER_NAME") ?? "cache";
+            if (string.IsNullOrWhiteSpace(blobAccountUrl))
+            {
+                throw new InvalidOperationException("BLOB_ACCOUNT_URL environment variable is not configured.");
+            }
+
+            var blobServiceClient = new BlobServiceClient(new Uri(blobAccountUrl));
+            var containerClient = blobServiceClient.GetBlobContainerClient(cacheContainerName);
+            containerClient.CreateIfNotExists();
+
+            var blobClient = containerClient.GetBlobClient(Path.Combine("deposits", "last.txt"));
+            using (var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(amount.ToString()))){
+                await blobClient.UploadAsync(stream, overwrite: true);
+            }
         }
     }
 }

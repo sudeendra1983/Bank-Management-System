@@ -1,36 +1,46 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Data.SqlClient;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using System;
 
 namespace BankDatabaseAccess
 {
+    public class BankDbContext : DbContext
+    {
+        public BankDbContext(DbContextOptions<BankDbContext> options) : base(options)
+        {
+        }
+
+        // DbSet properties for entities would go here
+    }
+
     public static class DatabaseConnection
     {
-        public static readonly string Connection = System.Configuration.ConfigurationManager.ConnectionStrings["OpenBankLocal"].ConnectionString;
-
-       public enum Error
+        public enum Error
         {
             UsernameExist = 4001
         }
 
+        private static readonly Lazy<BankDbContext> _context = new Lazy<BankDbContext>(() =>
+        {
+            var optionsBuilder = new DbContextOptionsBuilder<BankDbContext>();
+            var connectionString = Environment.GetEnvironmentVariable("BANK_DB_CONNECTION");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException("BANK_DB_CONNECTION environment variable is not configured.");
+            }
+
+            optionsBuilder.UseSqlServer(connectionString, sqlOptions =>
+            {
+                sqlOptions.EnableRetryOnFailure();
+            });
+
+            return new BankDbContext(optionsBuilder.Options);
+        });
+
+        public static BankDbContext Context => _context.Value;
+
         public static int Execute(string query)
         {
-            using (var connection = new SqlConnection(Connection))
-            {
-                try
-                {
-                    connection.Open();
-                    return new SqlCommand(query, connection).ExecuteNonQuery();
-                }
-                catch (SqlException)
-                {
-                   return (int)Error.UsernameExist;
-                }
-
-            }
+            throw new NotSupportedException("Direct SQL execution is not supported. Use Entity Framework Core DbContext instead.");
         }
     }
 }
